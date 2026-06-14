@@ -1,0 +1,275 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  FAN
+  VTUBER
+  ADMIN
+}
+
+enum StreamStatus {
+  OFFLINE
+  LIVE
+  SCHEDULED
+}
+
+enum NotificationType {
+  LIKE
+  REPLY
+  REPOST
+  FOLLOW
+  ORDER
+  TIP
+  DM
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  COMPLETED
+  CANCELLED
+}
+
+enum ProductCategory {
+  LIVE2D_MODEL
+  RIGGING
+  OVERLAY
+  ASSETS
+  COMMISSION
+  OTHER
+}
+
+model User {
+  id               String       @id @default(uuid())
+  username         String       @unique
+  email            String       @unique
+  passwordHash     String
+  displayName      String
+  role             UserRole     @default(FAN)
+  
+  // Custom Profile Fields
+  bio              String?      @db.VarChar(280)
+  avatarUrl        String?
+  bannerUrl        String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  // VTuber-specific fields
+  streamStatus     StreamStatus @default(OFFLINE)
+  streamUrl        String?
+  scheduleText     String?      // Can store weekly stream schedule as string/JSON
+  commissionStatus Boolean      @default(false)
+  commissionInfo   String?      @db.Text
+  live2dModelUrl   String?      // Embed link or model viewer source url
+
+  // Social Relations
+  posts            Post[]       @relation("UserPosts")
+  likes            Like[]
+  bookmarks        Bookmark[]
+  
+  followers        Follow[]     @relation("Following")
+  following        Follow[]     @relation("Followers")
+
+  sentMessages     DirectMessage[] @relation("SentDMs")
+  receivedMessages DirectMessage[] @relation("ReceivedDMs")
+
+  notificationsSent     Notification[] @relation("SenderNotifications")
+  notificationsReceived Notification[] @relation("ReceiverNotifications")
+
+  // Marketplace Relations
+  products         Product[]    @relation("SellerProducts")
+  orders           Order[]      @relation("BuyerOrders")
+
+  tipsSent         TippingTransaction[] @relation("SenderTips")
+  tipsReceived     TippingTransaction[] @relation("ReceiverTips")
+
+  @@index([username])
+}
+
+model Follow {
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower    User     @relation("Followers", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User     @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model Post {
+  id             String       @id @default(uuid())
+  userId         String
+  content        String       @db.VarChar(280)
+  mediaUrls      String[]     @default([])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  // Threading / Replies
+  parentId       String?
+  parent         Post?        @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies        Post[]       @relation("Replies")
+
+  // Reposts / Quote Reposts
+  repostOfId     String?
+  repostOf       Post?        @relation("Reposts", fields: [repostOfId], references: [id], onDelete: SetNull)
+  reposts        Post[]       @relation("Reposts")
+
+  // Social Graph Relations
+  user           User         @relation("UserPosts", fields: [userId], references: [id], onDelete: Cascade)
+  likes          Like[]
+  bookmarks      Bookmark[]
+  hashtags       PostHashtag[]
+  notifications  Notification[]
+
+  tips           TippingTransaction[]
+
+  @@index([userId])
+  @@index([parentId])
+  @@index([repostOfId])
+  @@index([createdAt])
+}
+
+model Like {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([userId])
+  @@index([postId])
+}
+
+model Bookmark {
+  userId    String
+  postId    String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@id([userId, postId])
+  @@index([userId])
+  @@index([postId])
+}
+
+model Hashtag {
+  name      String        @id
+  posts     PostHashtag[]
+  createdAt DateTime      @default(now())
+}
+
+model PostHashtag {
+  postId      String
+  hashtagName String
+
+  post        Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  hashtag     Hashtag @relation(fields: [hashtagName], references: [name], onDelete: Cascade)
+
+  @@id([postId, hashtagName])
+  @@index([postId])
+  @@index([hashtagName])
+}
+
+model DirectMessage {
+  id         String   @id @default(uuid())
+  senderId   String
+  receiverId String
+  content    String   @db.Text
+  createdAt  DateTime @default(now())
+  isRead     Boolean  @default(false)
+
+  sender     User     @relation("SentDMs", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User     @relation("ReceivedDMs", fields: [receiverId], references: [id], onDelete: Cascade)
+
+  @@index([senderId, receiverId])
+  @@index([createdAt])
+}
+
+model Notification {
+  id         String           @id @default(uuid())
+  senderId   String?
+  receiverId String
+  type       NotificationType
+  postId     String?
+  orderId    String?
+  content    String           @db.VarChar(500)
+  isRead     Boolean          @default(false)
+  createdAt  DateTime         @default(now())
+
+  sender     User?            @relation("SenderNotifications", fields: [senderId], references: [id], onDelete: SetNull)
+  receiver   User             @relation("ReceiverNotifications", fields: [receiverId], references: [id], onDelete: Cascade)
+  post       Post?            @relation(fields: [postId], references: [id], onDelete: Cascade)
+  order      Order?           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([receiverId])
+  @@index([createdAt])
+}
+
+model Product {
+  id          String          @id @default(uuid())
+  sellerId    String
+  title       String          @db.VarChar(100)
+  description String          @db.Text
+  price       Decimal         @db.Decimal(10, 2)
+  mediaUrls   String[]        @default([])
+  category    ProductCategory @default(OTHER)
+  stock       Int             @default(1) // -1 for unlimited digital items
+  isDigital   Boolean         @default(true)
+  downloadUrl String?         // Link for digital product download after purchase
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  seller      User            @relation("SellerProducts", fields: [sellerId], references: [id], onDelete: Cascade)
+  orders      Order[]
+
+  @@index([sellerId])
+  @@index([category])
+}
+
+model Order {
+  id             String        @id @default(uuid())
+  buyerId        String
+  productId      String
+  quantity       Int           @default(1)
+  totalPrice     Decimal       @db.Decimal(10, 2)
+  status         OrderStatus   @default(PENDING)
+  paymentIntentId String?       // Stripe or payment provider ID
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  buyer          User          @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: Cascade)
+  product        Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  notifications  Notification[]
+
+  @@index([buyerId])
+  @@index([productId])
+}
+
+model TippingTransaction {
+  id         String   @id @default(uuid())
+  senderId   String?
+  receiverId String
+  postId     String?
+  amount     Decimal  @db.Decimal(10, 2)
+  message    String?  @db.VarChar(280)
+  status     String   @default("COMPLETED")
+  createdAt  DateTime @default(now())
+
+  sender     User?    @relation("SenderTips", fields: [senderId], references: [id], onDelete: SetNull)
+  receiver   User     @relation("ReceiverTips", fields: [receiverId], references: [id], onDelete: Cascade)
+  post       Post?    @relation(fields: [postId], references: [id], onDelete: SetNull)
+
+  @@index([receiverId])
+  @@index([senderId])
+}
