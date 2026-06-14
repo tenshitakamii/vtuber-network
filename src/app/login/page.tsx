@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { useAuth } from "@/providers/AuthProvider";
 import Link from "next/link";
-import { Sparkles, Mail, Lock, LogIn, ChevronRight } from "lucide-react";
+import { Mail, Lock, LogIn, ChevronRight } from "lucide-react";
+import { signIn } from "next-auth/react";
 import { cn } from "@/lib/utils";
 
 export default function LoginPage() {
@@ -27,10 +28,8 @@ export default function LoginPage() {
     }
   };
 
-  const handleThirdPartyLogin = async (provider: string) => {
-    // Simulate third party login (e.g. Google or Twitch)
-    // Logs in as default VTuber account for convenience
-    await login("gumi_ch", "dummyhash123");
+  const handleOAuth = (provider: string) => {
+    signIn(provider, { callbackUrl: "/" });
   };
 
   return (
@@ -96,10 +95,7 @@ export default function LoginPage() {
             />
           </div>
 
-          {/* Quick instructions/hints */}
-          <span className="text-[10px] text-text-muted/80 leading-relaxed bg-bg-dark/50 p-2.5 rounded-xl border border-border-dark/60">
-            💡 **Tip:** Bạn có thể điền bất kỳ email nào và nhập mật khẩu là `dummyhash123` để đăng nhập nhanh bằng Simulation Mode nếu DB chưa online!
-          </span>
+
 
           {/* Submit Action */}
           <button
@@ -119,7 +115,7 @@ export default function LoginPage() {
           </span>
           <div className="grid grid-cols-2 gap-3">
             <button
-              onClick={() => handleThirdPartyLogin("Google")}
+              onClick={() => handleOAuth("google")}
               className="py-2.5 rounded-xl border border-border-dark bg-bg-dark/40 hover:bg-bg-dark text-xs font-semibold text-white cursor-pointer flex items-center justify-center gap-2 transition-colors"
             >
               <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -131,7 +127,7 @@ export default function LoginPage() {
               Google
             </button>
             <button
-              onClick={() => handleThirdPartyLogin("Twitch")}
+              onClick={() => handleOAuth("twitch")}
               className="py-2.5 rounded-xl border border-border-dark bg-bg-dark/40 hover:bg-bg-dark text-xs font-semibold text-white cursor-pointer flex items-center justify-center gap-2 transition-colors"
             >
               <svg className="w-4 h-4 fill-purple-400" viewBox="0 0 24 24">

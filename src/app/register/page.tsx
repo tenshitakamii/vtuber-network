@@ -35,13 +35,17 @@ export default function RegisterPage() {
       return;
     }
 
+    if (password.length < 8) {
+      setError("Mật khẩu phải có ít nhất 8 ký tự!");
+      return;
+    }
+
     const res = await register({
       username,
       email,
       displayName,
-      passwordHash: password, // For simplicity
-      role,
-      ...(role === "VTUBER" ? { streamUrl, scheduleText } : {})
+      password,
+      role: role as "FAN" | "VTUBER",
     });
 
     if (!res.success) {

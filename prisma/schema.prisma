@@ -48,30 +48,28 @@ model User {
   id               String       @id @default(uuid())
   username         String       @unique
   email            String       @unique
-  passwordHash     String
+  passwordHash     String       @default("")
   displayName      String
   role             UserRole     @default(FAN)
-  
-  // Custom Profile Fields
+  isBanned         Boolean      @default(false)
+
   bio              String?      @db.VarChar(280)
   avatarUrl        String?
   bannerUrl        String?
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
-  // VTuber-specific fields
   streamStatus     StreamStatus @default(OFFLINE)
   streamUrl        String?
-  scheduleText     String?      // Can store weekly stream schedule as string/JSON
+  scheduleText     String?
   commissionStatus Boolean      @default(false)
   commissionInfo   String?      @db.Text
-  live2dModelUrl   String?      // Embed link or model viewer source url
+  live2dModelUrl   String?
 
-  // Social Relations
   posts            Post[]       @relation("UserPosts")
   likes            Like[]
   bookmarks        Bookmark[]
-  
+
   followers        Follow[]     @relation("Following")
   following        Follow[]     @relation("Followers")
 
@@ -81,14 +79,46 @@ model User {
   notificationsSent     Notification[] @relation("SenderNotifications")
   notificationsReceived Notification[] @relation("ReceiverNotifications")
 
-  // Marketplace Relations
   products         Product[]    @relation("SellerProducts")
   orders           Order[]      @relation("BuyerOrders")
 
   tipsSent         TippingTransaction[] @relation("SenderTips")
   tipsReceived     TippingTransaction[] @relation("ReceiverTips")
 
+  accounts         Account[]
+  sessions         Session[]
+
   @@index([username])
+}
+
+model Account {
+  id                String  @id @default(uuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Follow {
@@ -112,23 +142,19 @@ model Post {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  // Threading / Replies
   parentId       String?
   parent         Post?        @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
   replies        Post[]       @relation("Replies")
 
-  // Reposts / Quote Reposts
   repostOfId     String?
   repostOf       Post?        @relation("Reposts", fields: [repostOfId], references: [id], onDelete: SetNull)
   reposts        Post[]       @relation("Reposts")
 
-  // Social Graph Relations
   user           User         @relation("UserPosts", fields: [userId], references: [id], onDelete: Cascade)
   likes          Like[]
   bookmarks      Bookmark[]
   hashtags       PostHashtag[]
   notifications  Notification[]
-
   tips           TippingTransaction[]
 
   @@index([userId])
@@ -224,9 +250,10 @@ model Product {
   price       Decimal         @db.Decimal(10, 2)
   mediaUrls   String[]        @default([])
   category    ProductCategory @default(OTHER)
-  stock       Int             @default(1) // -1 for unlimited digital items
+  stock       Int             @default(1)
   isDigital   Boolean         @default(true)
-  downloadUrl String?         // Link for digital product download after purchase
+  isHidden    Boolean         @default(false)
+  downloadUrl String?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -244,7 +271,7 @@ model Order {
   quantity       Int           @default(1)
   totalPrice     Decimal       @db.Decimal(10, 2)
   status         OrderStatus   @default(PENDING)
-  paymentIntentId String?       // Stripe or payment provider ID
+  paymentIntentId String?
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 

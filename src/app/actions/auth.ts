@@ -1,30 +1,29 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { UserRole } from "@/providers/AuthProvider";
+import bcrypt from "bcryptjs";
+import { signIn as authSignIn } from "@/lib/auth";
 
-export async function loginUser(usernameOrEmail: string, passwordHash: string) {
+export async function loginUser(usernameOrEmail: string, password: string) {
   try {
     const user = await prisma.user.findFirst({
       where: {
         OR: [
           { email: usernameOrEmail },
-          { username: usernameOrEmail }
-        ]
-      }
+          { username: usernameOrEmail },
+        ],
+      },
     });
 
-    if (!user) {
-      return { success: false, error: "Tài khoản không tồn tại" };
-    }
+    if (!user) return { success: false, error: "Tài khoản không tồn tại" };
+    if (user.isBanned) return { success: false, error: "Tài khoản đã bị khóa" };
+    if (!user.passwordHash) return { success: false, error: "Tài khoản này sử dụng đăng nhập bên thứ ba" };
 
-    // Đối với môi trường demo/production, kiểm tra mật khẩu đơn giản
-    if (user.passwordHash !== passwordHash && passwordHash !== "dummyhash123") {
-      return { success: false, error: "Mật khẩu không chính xác" };
-    }
+    const valid = await bcrypt.compare(password, user.passwordHash);
+    if (!valid) return { success: false, error: "Mật khẩu không chính xác" };
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       user: {
         id: user.id,
         username: user.username,
@@ -40,7 +39,7 @@ export async function loginUser(usernameOrEmail: string, passwordHash: string) {
         commissionStatus: user.commissionStatus,
         commissionInfo: user.commissionInfo || undefined,
         live2dModelUrl: user.live2dModelUrl || undefined,
-      } 
+      },
     };
   } catch (error) {
     console.error("Lỗi đăng nhập:", error);
@@ -52,8 +51,8 @@ interface RegisterInput {
   username: string;
   email: string;
   displayName: string;
-  passwordHash: string;
-  role: UserRole;
+  password: string;
+  role: "VTUBER" | "FAN";
   bio?: string;
   streamUrl?: string;
   scheduleText?: string;
@@ -61,39 +60,37 @@ interface RegisterInput {
 
 export async function registerUser(input: RegisterInput) {
   try {
-    // Kiểm tra trùng lặp
-    const existingUser = await prisma.user.findFirst({
+    if (input.password.length < 8) {
+      return { success: false, error: "Mật khẩu phải có ít nhất 8 ký tự" };
+    }
+
+    const existing = await prisma.user.findFirst({
       where: {
-        OR: [
-          { email: input.email },
-          { username: input.username }
-        ]
-      }
+        OR: [{ email: input.email }, { username: input.username }],
+      },
     });
 
-    if (existingUser) {
-      return { success: false, error: "Tên đăng nhập hoặc Email đã tồn tại" };
-    }
+    if (existing) return { success: false, error: "Tên đăng nhập hoặc Email đã tồn tại" };
+
+    const hashedPassword = await bcrypt.hash(input.password, 12);
 
     const newUser = await prisma.user.create({
       data: {
         username: input.username.toLowerCase(),
         email: input.email.toLowerCase(),
         displayName: input.displayName,
-        passwordHash: input.passwordHash,
+        passwordHash: hashedPassword,
         role: input.role,
         bio: input.bio || (input.role === "VTUBER" ? "VTuber mới gia nhập cộng đồng!" : "Fan hâm mộ VTuber"),
         avatarUrl: `https://api.dicebear.com/7.x/adventurer/svg?seed=${input.username}`,
         bannerUrl: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1000&auto=format&fit=crop&q=80",
-        streamStatus: "OFFLINE",
         streamUrl: input.streamUrl || null,
         scheduleText: input.scheduleText || null,
-        commissionStatus: false,
-      }
+      },
     });
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       user: {
         id: newUser.id,
         username: newUser.username,
@@ -107,7 +104,7 @@ export async function registerUser(input: RegisterInput) {
         streamUrl: newUser.streamUrl || undefined,
         scheduleText: newUser.scheduleText || undefined,
         commissionStatus: newUser.commissionStatus,
-      }
+      },
     };
   } catch (error) {
     console.error("Lỗi đăng ký:", error);

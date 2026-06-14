@@ -14,6 +14,7 @@ import {
   Award
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 
 export interface PostType {
   id: string;
@@ -129,9 +130,11 @@ export default function PostCard({ post, onLike, onRepost, onBookmark, onTip }: 
         </div>
 
         {/* Post text content */}
-        <p className="text-text-main text-sm leading-relaxed break-words whitespace-pre-wrap">
-          {renderContent(post.content)}
-        </p>
+        <Link href={`/post/${post.id}`} className="hover:no-underline">
+          <p className="text-text-main text-sm leading-relaxed break-words whitespace-pre-wrap">
+            {renderContent(post.content)}
+          </p>
+        </Link>
 
         {/* Media rendering (images/gifs) */}
         {post.mediaUrl && (
